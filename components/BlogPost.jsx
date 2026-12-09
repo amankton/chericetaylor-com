@@ -15,7 +15,7 @@ export default function BlogPost({ slug }) {
     useEffect(() => {
         const fetchArticle = async () => {
             try {
-                const q = query(collection(db, "blogs"), where("slug", "==", slug));
+                const q = query(collection(db, "blogs"), where("slug", "==", slug), where("status", "==", "published"));
                 const querySnapshot = await getDocs(q);
 
                 if (!querySnapshot.empty) {

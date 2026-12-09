@@ -4,7 +4,8 @@ import React, { useState, useEffect } from "react";
 import { Layout } from "../../components/Layout";
 import { Play, Clock, Calendar, Video, Search, X } from "lucide-react";
 import { db } from "../../lib/firebase";
-import { collection, getDocs, query, orderBy } from "firebase/firestore";
+import { collection, getDocs } from "firebase/firestore";
+import { filterVideos, newestFirst, normalizePublishedAt } from "./video-order.mjs";
 
 // YouTube Embed Component
 function YouTubeEmbed({ videoId, title }) {
@@ -47,7 +48,7 @@ function VideoCard({ video, onPlay }) {
                 <div className="flex items-center gap-4 text-xs text-stone-400">
                     <span className="flex items-center gap-1">
                         <Calendar className="w-3.5 h-3.5" />
-                        {video.publishedAt?.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                        {video.publishedAt?.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) ?? 'Date unavailable'}
                     </span>
                 </div>
             </div>
@@ -64,14 +65,16 @@ export default function Page() {
     useEffect(() => {
         const fetchVideos = async () => {
             try {
-                const q = query(collection(db, "videos"));
-                const querySnapshot = await getDocs(q);
-                const fetchedVideos = querySnapshot.docs.map(doc => ({
-                    id: doc.id,
-                    ...doc.data(),
-                    publishedAt: doc.data().publishedAt ? doc.data().publishedAt.toDate() : new Date(),
-                }));
-                setVideos(fetchedVideos);
+                const querySnapshot = await getDocs(collection(db, "videos"));
+                const fetchedVideos = querySnapshot.docs.map(doc => {
+                    const data = doc.data();
+                    return {
+                        ...data,
+                        id: doc.id,
+                        publishedAt: normalizePublishedAt(data.publishedAt),
+                    };
+                });
+                setVideos(newestFirst(fetchedVideos));
             } catch (error) {
                 console.error("Error fetching videos:", error);
             } finally {
@@ -82,10 +85,7 @@ export default function Page() {
         fetchVideos();
     }, []);
 
-    const filteredVideos = videos.filter(video =>
-        video.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        video.description.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    const filteredVideos = filterVideos(videos, searchTerm);
 
     return (
         <Layout>
